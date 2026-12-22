@@ -13,6 +13,9 @@
   <div class="memory-row"><label for="memoryAuthor">Nombre <small>(opcional)</small></label><input id="memoryAuthor" name="author" maxlength="40" placeholder="Anónimo"></div>
   <div class="memory-row memory-row-top"><label for="memoryMedia">Foto o video</label><div class="memory-control">
     <input id="memoryMedia" name="photo" type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif,video/mp4,.jpg,.jpeg,.png,.webp,.avif,.heic,.heif,.mp4" aria-describedby="memoryMediaHint" required>
+    <button id="openMemoryFiles" type="button" class="memory-file-alternative">Elegir desde Archivos</button>
+    <input id="memoryFiles" type="file" hidden aria-label="Elegir desde Archivos">
+    <p class="memory-meta" id="memoryFileSelected" role="status" hidden></p>
     <p class="memory-meta" id="memoryMediaHint">Fotos JPG, PNG, WebP o AVIF (hasta 12 MB). Videos MP4 (hasta 10 MB).</p>
   </div></div>
   <div class="memory-actions">

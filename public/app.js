@@ -332,17 +332,74 @@ function videoBase64(bytes){
  for(let i=0;i<bytes.length;i+=16384)data+=String.fromCharCode(...bytes.subarray(i,i+16384));
  return btoa(data);
 }
-async function encodeMedia(file){
+// On Android some file providers fail on full-file reads even though small slices work.
+async function readVideoFile(file,progress){
+ const deadline=Date.now()+42000;
+ const attempt=async (read,ms)=>{
+   const left=Math.min(ms,deadline-Date.now());
+   if(left<=0)throw Error("La lectura tardó demasiado.");
+   let timer;
+   try{return await Promise.race([Promise.resolve().then(read),new Promise((_,reject)=>{
+     timer=setTimeout(()=>reject(Error("La lectura tardó demasiado.")),left);
+   })]);}finally{clearTimeout(timer);}
+ };
+ function good(buffer,size){
+   if(!buffer||buffer.byteLength!==size)throw Error("El archivo llegó incompleto.");
+   return buffer;
+ }
+ if(typeof file.arrayBuffer==="function"){
+   try{return new Uint8Array(good(await attempt(()=>file.arrayBuffer(),13000),file.size));}
+   catch{}
+   try{
+     const bytes=new Uint8Array(file.size), step=512*1024;
+     for(let offset=0;offset<file.size;offset+=step){
+       const slice=file.slice(offset,Math.min(file.size,offset+step));
+       const buffer=good(await attempt(()=>slice.arrayBuffer(),8000),slice.size);
+       bytes.set(new Uint8Array(buffer),offset);
+       if(progress)progress.textContent="Leyendo video… "+Math.round(100*(offset+slice.size)/file.size)+" %";
+     }
+     return bytes;
+   }catch{}
+ }
+ return new Uint8Array(good(await attempt(()=>fileBytes(file),10000),file.size));
+}
+async function encodeMedia(file,progress){
  const isVideo=publicHome&&(file?.type==="video/mp4"||/\.mp4$/i.test(file?.name||""));
  if(!isVideo)return {photo:await encodePhoto(file),kind:"photo"};
  if(!file?.size||file.size>videoUploadLimit)throw Error("El video debe ser MP4 y pesar hasta 10 MB.");
- let buffer;
- try{buffer=await fileBytes(file);}
- catch{throw Error("Tu galería no entregó el archivo. Descarga el video al teléfono y vuelve a seleccionarlo. El texto sigue en el formulario.");}
- const bytes=new Uint8Array(buffer);
+ let bytes;
+ if(progress)progress.textContent="Leyendo video…";
+ try{bytes=await readVideoFile(file,progress);}
+ catch{throw Error("Chrome no pudo leer este archivo. Usa «Elegir desde Archivos» y selecciona una copia de Descargas. No tienes que volver a escribir nada.");}
  if(bytes.byteLength!==file.size||!movieBoxes(bytes))throw Error("No pude leer una pista de video MP4 válida. Prueba con una copia descargada o exportada de nuevo.");
  if(bytes.byteLength>videoInlineLimit&&!demo)return {largeVideo:bytes};
  return {photo:videoBase64(bytes),kind:"video"};
+}
+const normalMedia=$("memoryMedia"), fileMedia=$("memoryFiles"), selectedLabel=$("memoryFileSelected");
+if(normalMedia&&fileMedia){
+ $("openMemoryFiles").onclick=()=>fileMedia.click();
+ normalMedia.addEventListener("change",()=>{
+   if(!normalMedia.files.length)return;
+   fileMedia.value="";
+   normalMedia.required=true;
+   selectedLabel.hidden=true;
+   selectedLabel.textContent="";
+   $("formStatus").textContent="";
+ });
+ fileMedia.addEventListener("change",()=>{
+   const file=fileMedia.files[0];
+   if(!file)return;
+   normalMedia.value="";
+   normalMedia.required=false;
+   selectedLabel.textContent="Seleccionado desde Archivos: "+file.name;
+   selectedLabel.hidden=false;
+   $("formStatus").textContent="";
+ });
+ $("memory").addEventListener("reset",()=>{
+   normalMedia.required=true;
+   selectedLabel.hidden=true;
+   selectedLabel.textContent="";
+ });
 }
 if($("memory"))$("memory").onsubmit=async e=>{
  e.preventDefault();const form=e.currentTarget,button=form.querySelector("button"),values=new FormData(form);
@@ -350,7 +407,8 @@ if($("memory"))$("memory").onsubmit=async e=>{
  try{
    const record=Object.fromEntries(["title","description","author","memory_date"].map(k=>[k,values.get(k).trim()]));
    if(!record.title||!record.description)throw Error("Escribe un título y una descripción.");
-   const media=await encodeMedia(values.get("photo"));
+   const file=fileMedia?.files?.[0]||values.get("photo");
+   const media=await encodeMedia(file,$("formStatus"));
    if(media.largeVideo)await publishVideo(media.largeVideo,record,$("formStatus"));
    else await request("","POST",{...record,...media});
    form.reset();$("formStatus").textContent="Recuerdo publicado.";await load();
