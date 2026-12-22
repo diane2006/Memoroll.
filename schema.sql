@@ -9,8 +9,8 @@ create table if not exists public.memoroll (
 );
 create index if not exists memoroll_feed on public.memoroll (created_at desc, id desc);
 alter table public.memoroll enable row level security;
-revoke all on table public.memoroll from public, anon, authenticated;
-grant select, insert, delete on table public.memoroll to service_role;
+-- The old album is a recovery copy, not an API resource.
+revoke all on table public.memoroll from public, anon, authenticated, service_role;
 
 -- Public album: separate storage, no migration or exposure of invitation posts.
 create table if not exists public.memoroll_shared (
@@ -27,7 +27,7 @@ create table if not exists public.memoroll_shared (
 );
 create index if not exists memoroll_shared_feed on public.memoroll_shared (created_at desc, id desc);
 alter table public.memoroll_shared enable row level security;
-revoke all on table public.memoroll_shared from public, anon, authenticated;
+revoke all on table public.memoroll_shared from public, anon, authenticated, service_role;
 grant select, insert, delete on table public.memoroll_shared to service_role;
 
 -- Global storage and burst caps, scope limited to the new public table.
