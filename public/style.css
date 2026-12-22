@@ -74,3 +74,39 @@ input[type=file]::file-selector-button{font:inherit;max-width:100%;white-space:n
 .flip-toggle{min-height:44px;flex-shrink:0;border:0;border-top:1px solid var(--border);border-radius:0 0 13px 13px;background:var(--cream);color:var(--plum);font:700 .87rem system-ui;cursor:pointer}
 .flip-toggle:hover{background:#efebdf}
 @media(prefers-reduced-motion:reduce){.flip-faces{transition:none}}
+
+/* Formulario de recuerdos: una columna de etiquetas y otra de controles. */
+.memory-panel{width:min(100%,740px);margin-inline:auto;padding:clamp(19px,4vw,42px);background:var(--cream)}
+.memory-heading{background:none;border:0;padding:0 0 19px;border-bottom:1px solid var(--border)}
+.memory-heading h2{font-size:clamp(27px,4vw,36px);letter-spacing:-.035em}
+.memory-heading p{margin:7px 0 0;color:#505a68;font-size:.96rem}
+.memory-form{--label-width:146px;--row-gap:17px;display:grid;gap:13px;margin:21px 0 0}
+.memory-row{display:grid;grid-template-columns:var(--label-width) minmax(0,1fr);align-items:center;gap:var(--row-gap);min-width:0}
+.memory-row>label{display:block;margin:0;text-align:right;font-size:.88rem;font-weight:550;letter-spacing:0}
+.memory-row>label small{font-size:.77rem;font-weight:400;color:#505a68}
+.memory-row-top{align-items:start}
+.memory-row-top>label{padding-top:11px}
+.memory-row :is(input,textarea){
+  min-height:42px;min-width:0;max-width:100%;margin:0;border:1px solid #b8b8b1;border-radius:10px;
+  background:#fffefa;color:inherit;padding:9px 11px;font-size:1rem;font-weight:400;line-height:1.4;
+}
+.memory-row textarea{resize:vertical;min-height:91px}
+.memory-row :is(input,textarea)::placeholder{color:#636971;opacity:1}
+.memory-row :is(input,textarea):focus{border-color:#506b8c;outline:2px solid #506b8c;outline-offset:2px}
+.memory-row input[type=file]{display:block;padding:4px;font-size:.83rem;line-height:1.4;text-overflow:ellipsis}
+.memory-row input[type=file]::file-selector-button{
+  min-height:33px;border:1px solid #c7c6bd;border-radius:6px;padding:5px 9px;margin-inline-end:8px;
+  background:#f2efe6;color:#2b3a4c;font-weight:550;cursor:pointer;
+}
+.memory-row input[type=file]::file-selector-button:hover{background:#e9e5da}
+.memory-meta{margin:6px 0 0;color:#505a68;font-size:.8rem;line-height:1.55}
+.memory-actions{padding-left:calc(var(--label-width) + var(--row-gap));display:grid;justify-items:start;gap:9px}
+.memory-actions #formStatus{margin:0;font-size:.88rem}
+.memory-actions #formStatus:empty{margin:0}
+@media(max-width:570px){
+  .memory-form{gap:14px}
+  .memory-row{grid-template-columns:minmax(0,1fr);gap:5px}
+  .memory-row>label{text-align:left;padding:0}
+  .memory-actions{padding-left:0}
+  .memory-row :is(input,textarea){min-height:44px}
+}
