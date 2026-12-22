@@ -3,17 +3,11 @@ const $=id=>document.getElementById(id);
 const isAdminPage=document.documentElement.dataset.admin==="true";
 const publicHome=document.documentElement.dataset.public==="true";
 const demo=document.documentElement.dataset.demo==="true";
-let invite="", admin="", page=0, owner=false, busy=false;
+let admin="", page=0, owner=false, busy=false;
 const assets=new Set();
-function session(action,key,value){try{return value===undefined?sessionStorage[action](key):sessionStorage[action](key,value);}catch{return null;}}
-const fragment=new URLSearchParams(location.hash.slice(1));
-if(publicHome && fragment.has("invite")){
- location.replace("/privado.html"+location.hash);
-}else if(!publicHome && !isAdminPage && fragment.has("invite")){
- invite=fragment.get("invite")||"";
- session("setItem","memorollInvite",invite);
- history.replaceState(null,"",location.pathname+location.search);
-}else if(!publicHome && !isAdminPage)invite=session("getItem","memorollInvite")||"";
+if(new URLSearchParams(location.hash.slice(1)).has("invite")){
+ history.replaceState(null,"",location.pathname+location.search+"#recuerdos");
+}
 function element(tag,label,cls){const el=document.createElement(tag);if(label!=null)el.textContent=label;if(cls)el.className=cls;return el;}
 const dateLabel=iso=>new Intl.DateTimeFormat("es-PA",{dateStyle:"long",timeZone:"UTC"}).format(new Date(iso+"T12:00:00Z"));
 let demoRows=[];
@@ -29,9 +23,9 @@ async function request(params="",method="GET",body,photo=false){
    }
    return {items:demoRows.slice(p*12,p*12+12),more:demoRows.length>(p+1)*12,owner:admin==="demo"};
  }
- const headers={"x-memoroll-invite":invite,"x-memoroll-admin":admin};
+ const headers=admin?{"x-memoroll-admin":admin}:{};
  if(body)headers["Content-Type"]="application/json";
- const endpoint=publicHome || (isAdminPage && $("scope").value==="public") ? "/api/compartido" : "/api/album";
+ const endpoint="/api/compartido";
  const response=await fetch(endpoint+(params?"?"+params:""),{method,headers,body:body?JSON.stringify(body):undefined,cache:"no-store"});
  if(!response.ok){let message="No se pudo acceder al álbum.";try{message=(await response.json()).error||message;}catch{}throw Error(message);}
  return photo?response.blob():response.json();
@@ -77,7 +71,7 @@ function display(item){
 }
 async function load(append=false){
  if(busy)return;
- busy=true;$("more").disabled=true;if($("scope"))$("scope").disabled=true;
+ busy=true;$("more").disabled=true;
  try{
    const next=append?page+1:0;
    const result=await request("page="+next);
@@ -90,7 +84,7 @@ async function load(append=false){
    $("more").hidden=!result.more;
    $("feedStatus").textContent=$("feed").children.length?"":"Todavía no hay recuerdos. Comparte el primero.";
  }catch(e){if($("inside").hidden)$("lockMessage").textContent=e.message;else $("feedStatus").textContent=e.message;}
- finally{busy=false;$("more").disabled=false;if($("scope"))$("scope").disabled=false;}
+ finally{busy=false;$("more").disabled=false;}
 }
 function loadPhotoImage(url){
  return new Promise((resolve,reject)=>{
@@ -125,7 +119,7 @@ async function encodePhoto(file){
      }catch{}
      if(!image){
        try{image=await loadPhotoImage(await photoDataUrl(file));}
-       catch{throw Error("No pude abrir esta foto. En Android, abre la invitación en Chrome y elige una foto descargada al celular. Si sigue sin abrir, guarda una copia JPG o PNG desde tu galería.");}
+       catch{throw Error("No pude abrir esta foto. En Android, abre Memoroll en Chrome y elige una foto descargada al celular. Si sigue sin abrir, guarda una copia JPG o PNG desde tu galería.");}
      }
    }
    if(!image.width||!image.height)throw Error("Esta foto no se pudo leer. Prueba con otra.");
@@ -169,8 +163,6 @@ if((isAdminPage||demo)&&$("admin"))$("admin").onsubmit=async e=>{
  catch(err){admin="";owner=false;$("inside").hidden=true;$("locked").hidden=false;$("adminStatus").textContent=err.message;}
 };
 $("refresh").onclick=()=>load();$("more").onclick=()=>load(true);
-if($("heroNew"))$("heroNew").hidden=!publicHome&&!invite&&!demo;if($("goNew"))$("goNew").hidden=!publicHome&&!invite&&!demo;
 if($("demoBanner"))$("demoBanner").hidden=!demo;
 if(demo)$("adminStatus").textContent="Clave de moderación de la vista previa: demo";
-if($("scope"))$("scope").onchange=()=>{observer?.disconnect();$("feed").replaceChildren();$("more").hidden=true;load();};
-if(invite||demo||(publicHome&&!fragment.has("invite")))load();
+if(!isAdminPage)load();
