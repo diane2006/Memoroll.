@@ -3,7 +3,23 @@
 <main id="top" class="wrap"><section class="hero"><div><p class="eyebrow">EL ÁLBUM QUE ARMAMOS ENTRE TODOS</p><h1>Hay momentos<br>que se quedan.</h1><p>Una foto o un video, una fecha y la historia detrás. Guárdala aquí para volver a ese día.</p><a class="button" href="#nuevo" id="heroNew">Subir un recuerdo</a></div><div id="photo-box-root"></div></section>
 <p id="demoBanner" class="notice" hidden>Vista previa local. Las fotos de prueba no se comparten con otros celulares.</p>
 <section class="panel" id="locked"><h2>Cargando Memoroll</h2><p id="lockMessage" role="status">Estamos abriendo el álbum compartido.</p></section>
-<div id="inside" hidden><section id="recuerdos"><div class="section-head"><div><p class="eyebrow">EL CARRETE</p><h2>Recuerdos</h2></div><button id="refresh" type="button" class="secondary">Actualizar</button></div><p id="feedStatus" role="status"></p><div class="grid poster-feed" id="feed"></div><button id="more" type="button" class="secondary" hidden>Cargar más recuerdos</button></section>
+<div id="inside" hidden>
+<section id="recuerdos" aria-labelledby="reelHeading">
+  <div class="section-head"><div><p class="eyebrow">EL CARRETE</p><h2 id="reelHeading">Recuerdos</h2></div><button id="refresh" type="button" class="secondary">Actualizar</button></div>
+  <nav class="reel-jumps" aria-label="Ir a un carrete"><a href="#fotos">Fotos</a><a href="#videos">Videos</a></nav>
+  <p id="feedStatus" role="status"></p>
+  <section id="fotos" class="reel-section" aria-labelledby="photoReelHeading">
+    <h3 id="photoReelHeading">Carrete de fotos</h3>
+    <p id="photoEmpty" class="empty" hidden></p>
+    <div class="grid poster-feed" id="feed"></div>
+  </section>
+  <section id="videos" class="reel-section" aria-labelledby="videoReelHeading">
+    <h3 id="videoReelHeading">Carrete de videos</h3>
+    <p id="videoEmpty" class="empty" hidden></p>
+    <div class="grid video-feed" id="videoFeed"></div>
+  </section>
+  <button id="more" type="button" class="secondary" hidden>Cargar más recuerdos</button>
+</section>
 <section id="nuevo" class="panel memory-panel" aria-labelledby="memoryHeading">
 <header class="memory-heading"><h2 id="memoryHeading">Subir un recuerdo</h2><p>Una foto o video y la historia detrás.</p></header>
 <form id="memory" class="memory-form">

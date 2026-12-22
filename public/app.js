@@ -170,7 +170,7 @@ function display(item){
  }
  if(publicHome&&!isVideo&&$("feed").classList.contains("poster-feed"))poster(card,image,text,item);
  else card.append(media,text);
- $("feed").append(card);
+ ((isVideo&&$("videoFeed"))||$("feed")).append(card);
  if(preview){preview.watch();return;}
  async function showMedia(){
    try{
@@ -209,9 +209,10 @@ async function load(append=false){
    const result=await request("page="+next);
    if(isAdminPage&&!result.owner)throw Error("Ingresa tu clave de administración.");
    page=next;owner=(isAdminPage||demo)&&result.owner;
+   const firstOpen=$("inside").hidden;
    $("locked").hidden=true;$("inside").hidden=false;
    if($("heroNew"))$("heroNew").hidden=false;if($("goNew"))$("goNew").hidden=false;
-   if(!append){observer?.disconnect();previewObserver?.disconnect();for(const node of $("feed").querySelectorAll(".video-preview"))previewControls.get(node)?.dispose();autoPreview=null;for(const url of assets)URL.revokeObjectURL(url);assets.clear();$("feed").replaceChildren();}
+   if(!append){observer?.disconnect();previewObserver?.disconnect();for(const node of $("inside").querySelectorAll(".video-preview"))previewControls.get(node)?.dispose();autoPreview=null;for(const url of assets)URL.revokeObjectURL(url);assets.clear();$("feed").replaceChildren();$("videoFeed")?.replaceChildren();}
    if(!append && document.getElementById("photo-box-root")) {
      const prints=result.items.filter(item=>item.kind!=="video").slice(0,3).map(item=>({
        id:item.id,title:item.title,caption:item.description,alt:"Foto del recuerdo: "+item.title,
@@ -221,7 +222,18 @@ async function load(append=false){
    }
    result.items.forEach(display);
    $("more").hidden=!result.more;
-   $("feedStatus").textContent=$("feed").children.length?"":"Todavía no hay recuerdos. Comparte el primero.";
+   if($("videoFeed")){
+     $("feedStatus").textContent="";
+     for(const [feedId,emptyId,media] of [["feed","photoEmpty","fotos"],["videoFeed","videoEmpty","videos"]]){
+       const empty=$(emptyId);
+       empty.hidden=$(feedId).children.length>0;
+       empty.textContent=result.more?`Todavía no hay ${media} entre los recuerdos cargados.`:`Todavía no se han publicado ${media}.`;
+     }
+   }else $("feedStatus").textContent=$("feed").children.length?"":"Todavía no hay recuerdos. Comparte el primero.";
+   if(firstOpen&&publicHome&&["#recuerdos","#fotos","#videos","#nuevo"].includes(location.hash)){
+     const target=location.hash;
+     requestAnimationFrame(()=>{if(location.hash===target)$(target.slice(1))?.scrollIntoView();});
+   }
  }catch(e){if($("inside").hidden)$("lockMessage").textContent=e.message;else $("feedStatus").textContent=e.message;}
  finally{busy=false;$("more").disabled=false;}
 }
