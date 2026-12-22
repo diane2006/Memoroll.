@@ -64,9 +64,9 @@ input[type=file]::file-selector-button{font:inherit;max-width:100%;white-space:n
 .flip-faces{display:grid;min-height:0;transform-style:preserve-3d;transition:transform .68s cubic-bezier(.45,.04,.22,1)}
 .is-flipped .flip-faces{transform:rotateY(180deg)}
 .flip-front,.flip-back{grid-area:1/1;min-width:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:13px;overflow:hidden}
-.flip-front{display:grid;grid-template-rows:1fr auto;align-items:center;background:#192638;color:#fff}
-.entry.flip-poster .flip-front img{position:static;display:block;width:100%;height:clamp(210px,26vw,316px);aspect-ratio:auto;object-fit:contain;object-position:center;background:#1e2c3e;animation:none}
-.flip-front .flip-title{padding:12px 16px;font-size:clamp(18px,2vw,23px);overflow-wrap:anywhere;background:#192638}
+.flip-front{display:grid;grid-template-rows:1fr auto;align-items:center;background:var(--cream);color:inherit}
+.entry.flip-poster .flip-front img{position:static;display:block;width:100%;height:clamp(210px,26vw,316px);aspect-ratio:auto;object-fit:contain;object-position:center;background:transparent;animation:none}
+.flip-front .flip-title{padding:12px 16px;font-size:clamp(18px,2vw,23px);overflow-wrap:anywhere;background:transparent}
 @media(max-width:570px){.entry.flip-poster .flip-front img{height:clamp(220px,82vw,410px)}}
 .flip-back{transform:rotateY(180deg);background:#f8edda;color:#1b314a;cursor:auto}
 .flip-poster .flip-back.copy{display:flex;flex-direction:column;justify-content:center;padding:18px;gap:9px;user-select:text}
