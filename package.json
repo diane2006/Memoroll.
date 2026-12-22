@@ -1,0 +1,1 @@
+{"name":"memoroll","version":"1.0.0","private":true,"scripts":{"start":"node local.cjs","test":"node --test test.cjs"}}
