@@ -34,6 +34,57 @@ const photos=new WeakMap();
 const observer="IntersectionObserver" in window?new IntersectionObserver(entries=>{
  for(const entry of entries)if(entry.isIntersecting){observer.unobserve(entry.target);photos.get(entry.target)?.();}
 },{rootMargin:"160px"}):null;
+// Montaje propio para Memoroll: foto al frente y ficha al reverso.
+const flipHandlers=new WeakMap();
+const reducedFlips=window.matchMedia("(prefers-reduced-motion: reduce)");
+const flipObserver="IntersectionObserver" in window?new IntersectionObserver(entries=>{
+ for(const entry of entries){
+   if(!entry.isIntersecting)continue;
+   flipObserver.unobserve(entry.target);
+   flipHandlers.get(entry.target)?.();
+ }
+},{threshold:.5}):null;
+function poster(card,image,details,item){
+ card.classList.add("flip-poster");
+ const scene=element("div",null,"flip-scene");
+ const faces=element("div",null,"flip-faces");
+ const front=element("div",null,"flip-front");
+ details.classList.add("flip-back");
+ details.setAttribute("aria-hidden","true");
+ front.append(image,element("h3",item.title,"flip-title"));
+ faces.append(front,details);
+ scene.append(faces);
+ const toggle=element("button","Ver detalles","flip-toggle");
+ toggle.type="button";
+ toggle.setAttribute("aria-pressed","false");
+ toggle.setAttribute("aria-label","Ver detalles: "+item.title);
+ card.append(scene,toggle);
+ let isBack=false,touched=false;
+ const show=back=>{
+   if(!card.isConnected)return;
+   isBack=back;
+   card.classList.toggle("is-flipped",back);
+   front.setAttribute("aria-hidden",String(back));
+   details.setAttribute("aria-hidden",String(!back));
+   toggle.setAttribute("aria-pressed",String(back));
+   toggle.textContent=back?"Ver foto":"Ver detalles";
+   toggle.setAttribute("aria-label",(back?"Ver foto: ":"Ver detalles: ")+item.title);
+ };
+ const interact=()=>{touched=true;show(!isBack);};
+ toggle.onclick=interact;
+ scene.onclick=()=>{if(!getSelection()?.toString())interact();};
+ card.addEventListener("keydown",event=>{
+   if(event.key==="Escape"&&isBack){touched=true;show(false);}
+ });
+ const slot=$("feed").querySelectorAll(".flip-poster").length%3;
+ flipHandlers.set(card,()=>{
+   if(reducedFlips.matches||matchMedia("(max-width: 625px)").matches)return;
+   setTimeout(()=>{
+     if(!touched&&!reducedFlips.matches&&card.getBoundingClientRect().bottom>0 && card.getBoundingClientRect().top<innerHeight)show(true);
+   },700+slot*175);
+ });
+ return ()=>flipObserver?.observe(card);
+}
 function display(item){
  const card=element("article",null,"entry");
  const isVideo=item.kind==="video";
@@ -48,7 +99,10 @@ function display(item){
    del.onclick=async()=>{if(!confirm("¿Quitar este recuerdo y su archivo del álbum?"))return;del.disabled=true;try{await request("id="+encodeURIComponent(item.id),"DELETE");await load();}catch(e){$("feedStatus").textContent=e.message;del.disabled=false;}};
    text.append(del);
  }
- card.append(media,text);$("feed").append(card);
+ const watchFlip=publicHome&&!isVideo&&$("feed").classList.contains("poster-feed")?poster(card,image,text,item):null;
+ if(!watchFlip)card.append(media,text);
+ $("feed").append(card);
+ watchFlip?.();
  async function showMedia(){
    try{
      const blob=await request("id="+encodeURIComponent(item.id),"GET",undefined,true);
@@ -79,7 +133,7 @@ async function load(append=false){
    page=next;owner=(isAdminPage||demo)&&result.owner;
    $("locked").hidden=true;$("inside").hidden=false;
    if($("heroNew"))$("heroNew").hidden=false;if($("goNew"))$("goNew").hidden=false;
-   if(!append){observer?.disconnect();for(const url of assets)URL.revokeObjectURL(url);assets.clear();$("feed").replaceChildren();}
+   if(!append){flipObserver?.disconnect();observer?.disconnect();for(const url of assets)URL.revokeObjectURL(url);assets.clear();$("feed").replaceChildren();}
    if(!append && document.getElementById("photo-box-root")) {
      const prints=result.items.filter(item=>item.kind!=="video").slice(0,3).map(item=>({
        id:item.id,title:item.title,caption:item.description,alt:"Foto del recuerdo: "+item.title,
