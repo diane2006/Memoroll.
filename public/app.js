@@ -1,15 +1,16 @@
 "use strict";
 const $=id=>document.getElementById(id);
+const isAdminPage=document.documentElement.dataset.admin==="true";
 const demo=document.documentElement.dataset.demo==="true";
 let invite="", admin="", page=0, owner=false, busy=false;
 const assets=new Set();
 function session(action,key,value){try{return value===undefined?sessionStorage[action](key):sessionStorage[action](key,value);}catch{return null;}}
 const fragment=new URLSearchParams(location.hash.slice(1));
-if(fragment.has("invite")){
+if(!isAdminPage && fragment.has("invite")){
  invite=fragment.get("invite")||"";
  session("setItem","memorollInvite",invite);
  history.replaceState(null,"",location.pathname+location.search);
-}else invite=session("getItem","memorollInvite")||"";
+}else if(!isAdminPage)invite=session("getItem","memorollInvite")||"";
 function element(tag,label,cls){const el=document.createElement(tag);if(label!=null)el.textContent=label;if(cls)el.className=cls;return el;}
 const dateLabel=iso=>new Intl.DateTimeFormat("es-PA",{dateStyle:"long",timeZone:"UTC"}).format(new Date(iso+"T12:00:00Z"));
 let demoRows=[];
@@ -51,9 +52,9 @@ async function load(append=false){
  busy=true;$("more").disabled=true;
  try{
    const next=append?page+1:0;
-   const result=await request("page="+next);page=next;owner=result.owner;
+   const result=await request("page="+next);page=next;owner=(isAdminPage||demo)&&result.owner;
    $("locked").hidden=true;$("inside").hidden=false;
-   $("heroNew").hidden=false;$("goNew").hidden=false;
+   if($("heroNew"))$("heroNew").hidden=false;if($("goNew"))$("goNew").hidden=false;
    if(!append){for(const url of assets)URL.revokeObjectURL(url);assets.clear();$("feed").replaceChildren();}
    result.items.forEach(display);
    $("more").hidden=!result.more;
@@ -105,7 +106,7 @@ async function encodePhoto(file){
    throw Error("La imagen quedó demasiado grande. Prueba con otra foto.");
  }finally{image?.close?.();if(url)URL.revokeObjectURL(url);}
 }
-$("memory").onsubmit=async e=>{
+if($("memory"))$("memory").onsubmit=async e=>{
  e.preventDefault();const form=e.currentTarget,button=form.querySelector("button"),values=new FormData(form);
  button.disabled=true;$("formStatus").textContent="Guardando el recuerdo…";
  try{
@@ -116,13 +117,13 @@ $("memory").onsubmit=async e=>{
  }catch(err){$("formStatus").textContent=err.message||"No se pudo publicar.";}
  finally{button.disabled=false;}
 };
-$("admin").onsubmit=async e=>{
+if((isAdminPage||demo)&&$("admin"))$("admin").onsubmit=async e=>{
  e.preventDefault();const f=e.currentTarget;admin=f.elements.admin.value.trim();
  try{const result=await request("page=0");if(!result.owner)throw Error("Clave incorrecta.");f.reset();$("adminStatus").textContent="Moderación activa en esta pestaña.";await load();}
  catch(err){admin="";$("adminStatus").textContent=err.message;await load();}
 };
 $("refresh").onclick=()=>load();$("more").onclick=()=>load(true);
-$("heroNew").hidden=!invite&&!demo;$("goNew").hidden=!invite&&!demo;
-$("demoBanner").hidden=!demo;
+if($("heroNew"))$("heroNew").hidden=!invite&&!demo;if($("goNew"))$("goNew").hidden=!invite&&!demo;
+if($("demoBanner"))$("demoBanner").hidden=!demo;
 if(demo)$("adminStatus").textContent="Clave de moderación de la vista previa: demo";
 if(invite||demo)load();
