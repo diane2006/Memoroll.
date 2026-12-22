@@ -61,17 +61,49 @@ async function load(append=false){
  }catch(e){if($("inside").hidden)$("lockMessage").textContent=e.message;else $("feedStatus").textContent=e.message;}
  finally{busy=false;$("more").disabled=false;}
 }
+function loadPhotoImage(url){
+ return new Promise((resolve,reject)=>{
+   const image=new Image();
+   image.onload=()=>resolve(image);
+   image.onerror=()=>reject(new Error("Imagen no disponible."));
+   image.src=url;
+ });
+}
+function photoDataUrl(file){
+ return new Promise((resolve,reject)=>{
+   const reader=new FileReader();
+   reader.onload=()=>resolve(reader.result);
+   reader.onerror=()=>reject(reader.error);
+   reader.onabort=()=>reject(new Error("Lectura cancelada."));
+   reader.readAsDataURL(file);
+ });
+}
 async function encodePhoto(file){
- if(!file?.size || file.size>12*1024*1024 || !["image/jpeg","image/png","image/webp"].includes(file.type))throw Error("Elige una foto JPG, PNG o WebP de hasta 12 MB.");
- const url=URL.createObjectURL(file);
+ const supported=["image/jpeg","image/png","image/webp"];
+ const unnamedType=!file?.type || file.type==="application/octet-stream";
+ const validName=/\.(jpe?g|png|webp)$/i.test(file?.name||"");
+ if(!file?.size || file.size>12*1024*1024 || (!supported.includes(file.type)&&!(unnamedType&&validName)))throw Error("Elige una foto JPG, PNG o WebP de hasta 12 MB.");
+ let url, image;
  try{
-   const image=new Image();image.src=url;await image.decode();
+   try{
+     url=URL.createObjectURL(file);
+     image=await loadPhotoImage(url);
+   }catch{
+     try{
+       if(typeof createImageBitmap==="function")image=await createImageBitmap(file);
+     }catch{}
+     if(!image){
+       try{image=await loadPhotoImage(await photoDataUrl(file));}
+       catch{throw Error("No pude abrir esta foto. En Android, abre la invitación en Chrome y elige una foto descargada al celular. Si sigue sin abrir, guarda una copia JPG o PNG desde tu galería.");}
+     }
+   }
+   if(!image.width||!image.height)throw Error("Esta foto no se pudo leer. Prueba con otra.");
    const size=Math.min(1,1280/Math.max(image.width,image.height));
    const canvas=element("canvas");canvas.width=Math.max(1,Math.round(image.width*size));canvas.height=Math.max(1,Math.round(image.height*size));
    const ctx=canvas.getContext("2d");ctx.fillStyle="white";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
    for(const quality of [.82,.67,.48]){const data=canvas.toDataURL("image/jpeg",quality).split(",")[1];if(data?.length<=1200000)return data;}
    throw Error("La imagen quedó demasiado grande. Prueba con otra foto.");
- }finally{URL.revokeObjectURL(url);}
+ }finally{image?.close?.();if(url)URL.revokeObjectURL(url);}
 }
 $("memory").onsubmit=async e=>{
  e.preventDefault();const form=e.currentTarget,button=form.querySelector("button"),values=new FormData(form);
