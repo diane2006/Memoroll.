@@ -93,7 +93,16 @@ function display(item){
      if(isVideo){
        const player=element("video");player.controls=true;player.playsInline=true;player.preload="metadata";
        player.setAttribute("aria-label","Video del recuerdo: "+item.title);
-       player.onerror=()=>{if(player.isConnected){media.disabled=false;media.textContent="Video no compatible. Intentar de nuevo";player.replaceWith(media);URL.revokeObjectURL(url);assets.delete(url);}};
+       player.onerror=()=>{
+         if(!player.isConnected)return;
+         const fallback=element("div",null,"video-download-fallback");
+         fallback.append(element("p","Este navegador no reproduce el video. Puedes descargar el MP4 y abrirlo con tu reproductor."));
+         const download=element("a","Descargar MP4","secondary");
+         download.href=url;download.download="memoroll-"+item.id+".mp4";
+         fallback.append(download);
+         player.replaceWith(fallback);
+         download.focus();
+       };
        player.src=url;media.replaceWith(player);player.focus();
      }else image.src=url;
    }catch{
@@ -265,12 +274,12 @@ async function loadVideo(id,card){
  }
  return new Blob(parts,{type:"video/mp4"});
 }
-async function publishVideo(file,record,progress){
- const {uploadId}=await request("upload=start","POST",{...record,size:file.size});
- const total=Math.ceil(file.size/videoPartBytes);
+async function publishVideo(bytes,record,progress){
+ const {uploadId}=await request("upload=start","POST",{...record,size:bytes.byteLength});
+ const total=Math.ceil(bytes.byteLength/videoPartBytes);
  for(let part=0;part<total;part++){
    progress.textContent="Subiendo video ("+(part+1)+" de "+total+")…";
-   const data=(await photoDataUrl(file.slice(part*videoPartBytes,(part+1)*videoPartBytes))).split(",")[1];
+   const data=videoBase64(bytes.subarray(part*videoPartBytes,(part+1)*videoPartBytes));
    const body={uploadId,part,data};
    let result;
    try{result=await request("upload=part","POST",body);}
@@ -281,30 +290,67 @@ async function publishVideo(file,record,progress){
    if(part===total-1&&!result.complete)throw Error("No se completó la carga del video.");
  }
 }
+// Validate the MP4 container without asking the uploader's device to decode it.
+const mp4Brand=/^(iso[0-9m]|mp4[12]|avc1|hvc1|hev1|av01|M4V[ HP]|MSNV|dash|cmfc|cmfs|F4V )$/;
+function movieBoxes(bytes){
+ const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+ const ascii=offset=>String.fromCharCode(...bytes.subarray(offset,offset+4));
+ let nodes=0;
+ function read(start,limit,visit){
+   for(let i=start;i<limit;){
+     if(i+8>limit||++nodes>12000)return false;
+     let length=view.getUint32(i), header=8;
+     const type=ascii(i+4);
+     if(length===1){
+       if(i+16>limit||view.getUint32(i+8)!==0)return false;
+       length=view.getUint32(i+12);header=16;
+     }else if(length===0)length=limit-i;
+     if(length<header||i+length>limit)return false;
+     if(visit(type,i+header,i+length)===false)return false;
+     i+=length;
+   }
+   return true;
+ }
+ let mp4=false,hasVideo=false,hasData=false;
+ const parseOK=read(0,bytes.length,(type,from,to)=>{
+   if(type==="ftyp"){
+     if(to-from<8||to-from>4096||(to-from)%4!==0||from>65536)return false;
+     mp4=mp4Brand.test(ascii(from));
+     for(let i=from+8;!mp4&&i<to;i+=4)mp4=mp4Brand.test(ascii(i));
+   }else if(type==="mdat"&&to>from){
+     hasData=true;
+   }else if(type==="moov"){
+     return read(from,to,(a,b,c)=>a==="trak"?read(b,c,(d,e,f)=>d==="mdia"?read(e,f,(handler,g,h)=>{
+       if(handler==="hdlr"&&h-g>=12&&ascii(g+8)==="vide")hasVideo=true;
+     }):true):true);
+   }
+ });
+ return parseOK&&mp4&&hasVideo&&hasData;
+}
+function videoBase64(bytes){
+ let data="";
+ for(let i=0;i<bytes.length;i+=16384)data+=String.fromCharCode(...bytes.subarray(i,i+16384));
+ return btoa(data);
+}
 async function encodeMedia(file){
- const isVideo=publicHome&&(file?.type==="video/mp4"||((!file?.type||file.type==="application/octet-stream")&&/\.mp4$/i.test(file?.name||"")));
+ const isVideo=publicHome&&(file?.type==="video/mp4"||/\.mp4$/i.test(file?.name||""));
  if(!isVideo)return {photo:await encodePhoto(file),kind:"photo"};
- if(!file.size||file.size>videoUploadLimit)throw Error("El video debe ser MP4 y pesar hasta 10 MB.");
- const url=URL.createObjectURL(file);
- try{
-   await new Promise((resolve,reject)=>{
-     const video=document.createElement("video");
-     let timer=setTimeout(()=>finish(false),7000);
-     const finish=ok=>{clearTimeout(timer);video.onloadedmetadata=video.onerror=null;video.removeAttribute("src");video.load();ok?resolve():reject(Error("No pude abrir el video. Prueba con un MP4 en formato H.264."));};
-     video.preload="metadata";video.onloadedmetadata=()=>finish(video.videoWidth>0&&video.duration>0);video.onerror=()=>finish(false);video.src=url;
-   });
-   if(file.size>videoInlineLimit&&!demo)return {largeVideo:file};
-   const data=await photoDataUrl(file);
-   return {photo:data.split(",")[1],kind:"video"};
- }finally{URL.revokeObjectURL(url);}
+ if(!file?.size||file.size>videoUploadLimit)throw Error("El video debe ser MP4 y pesar hasta 10 MB.");
+ let buffer;
+ try{buffer=await fileBytes(file);}
+ catch{throw Error("Tu galería no entregó el archivo. Descarga el video al teléfono y vuelve a seleccionarlo. El texto sigue en el formulario.");}
+ const bytes=new Uint8Array(buffer);
+ if(bytes.byteLength!==file.size||!movieBoxes(bytes))throw Error("No pude leer una pista de video MP4 válida. Prueba con una copia descargada o exportada de nuevo.");
+ if(bytes.byteLength>videoInlineLimit&&!demo)return {largeVideo:bytes};
+ return {photo:videoBase64(bytes),kind:"video"};
 }
 if($("memory"))$("memory").onsubmit=async e=>{
  e.preventDefault();const form=e.currentTarget,button=form.querySelector("button"),values=new FormData(form);
  button.disabled=true;$("formStatus").textContent="Guardando el recuerdo…";
  try{
-   const media=await encodeMedia(values.get("photo"));
    const record=Object.fromEntries(["title","description","author","memory_date"].map(k=>[k,values.get(k).trim()]));
    if(!record.title||!record.description)throw Error("Escribe un título y una descripción.");
+   const media=await encodeMedia(values.get("photo"));
    if(media.largeVideo)await publishVideo(media.largeVideo,record,$("formStatus"));
    else await request("","POST",{...record,...media});
    form.reset();$("formStatus").textContent="Recuerdo publicado.";await load();

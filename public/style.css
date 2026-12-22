@@ -108,3 +108,6 @@ input[type=file]::file-selector-button{font:inherit;max-width:100%;white-space:n
   .memory-actions{padding-left:0}
   .memory-row :is(input,textarea){min-height:44px}
 }
+
+.video-download-fallback{padding:16px;border-bottom:1px solid var(--border);background:#f5efe1}
+.video-download-fallback p{margin:0 0 9px;font-size:.88rem}
