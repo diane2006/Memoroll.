@@ -60,10 +60,10 @@ input[type=file]::file-selector-button{font:inherit;max-width:100%;white-space:n
 /* Carrete: los pósteres de fotos giran, los videos conservan sus controles. */
 .poster-feed{align-items:start}
 .entry.flip-poster{display:flex;flex-direction:column;overflow:visible;animation:none}
-.flip-scene{perspective:1000px;border-radius:13px 13px 0 0;cursor:pointer}
+.flip-scene{perspective:1000px;border-radius:13px;cursor:pointer}
 .flip-faces{display:grid;min-height:0;transform-style:preserve-3d;transition:transform .68s cubic-bezier(.45,.04,.22,1)}
 .is-flipped .flip-faces{transform:rotateY(180deg)}
-.flip-front,.flip-back{grid-area:1/1;min-width:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:13px 13px 0 0;overflow:hidden}
+.flip-front,.flip-back{grid-area:1/1;min-width:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:13px;overflow:hidden}
 .flip-front{display:flex;position:relative;align-items:end;isolation:isolate;min-height:clamp(230px,32vw,315px);background:#233750;color:#fff}
 .entry.flip-poster .flip-front img{position:absolute;inset:0;z-index:-2;width:100%;height:100%;aspect-ratio:auto;object-fit:cover;animation:none}
 .flip-front::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,transparent 36%,#0d1b2cd9 100%);pointer-events:none}
@@ -71,8 +71,6 @@ input[type=file]::file-selector-button{font:inherit;max-width:100%;white-space:n
 .flip-back{transform:rotateY(180deg);background:#f8edda;color:#1b314a;cursor:auto}
 .flip-poster .flip-back.copy{display:flex;flex-direction:column;justify-content:center;padding:18px;gap:9px;user-select:text}
 .flip-back p{margin:0;line-height:1.5}
-.flip-toggle{min-height:44px;flex-shrink:0;border:0;border-top:1px solid var(--border);border-radius:0 0 13px 13px;background:var(--cream);color:var(--plum);font:700 .87rem system-ui;cursor:pointer}
-.flip-toggle:hover{background:#efebdf}
 @media(prefers-reduced-motion:reduce){.flip-faces{transition:none}}
 
 /* Formulario de recuerdos: una columna de etiquetas y otra de controles. */

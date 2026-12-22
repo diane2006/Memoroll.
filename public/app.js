@@ -12,7 +12,7 @@ function element(tag,label,cls){const el=document.createElement(tag);if(label!=n
 const dateLabel=iso=>new Intl.DateTimeFormat("es-PA",{dateStyle:"long",timeZone:"UTC"}).format(new Date(iso+"T12:00:00Z"));
 let demoRows=[];
 if(demo){try{demoRows=JSON.parse(localStorage.getItem("memoroll-preview")||"[]");}catch{}}
-async function request(params="",method="GET",body,photo=false){
+async function request(params="",method="GET",body,photo=false,raw=false){
  if(demo){
    const q=new URLSearchParams(params), id=q.get("id"), p=Number(q.get("page")||0);
    if(photo){const row=demoRows.find(x=>x.id===id);if(!row)throw Error("Foto no disponible.");return new Blob([Uint8Array.from(atob(row.photo),c=>c.charCodeAt(0))],{type:"image/jpeg"});}
@@ -27,63 +27,46 @@ async function request(params="",method="GET",body,photo=false){
  if(body)headers["Content-Type"]="application/json";
  const endpoint="/api/compartido";
  const response=await fetch(endpoint+(params?"?"+params:""),{method,headers,body:body?JSON.stringify(body):undefined,cache:"no-store"});
- if(!response.ok){let message="No se pudo acceder al álbum.";try{message=(await response.json()).error||message;}catch{}throw Error(message);}
- return photo?response.blob():response.json();
+ if(!response.ok){let message="No se pudo acceder al álbum.";try{message=(await response.json()).error||message;}catch{}throw Object.assign(Error(message),{httpStatus:response.status});}
+ return raw?response:photo?response.blob():response.json();
 }
 const photos=new WeakMap();
 const observer="IntersectionObserver" in window?new IntersectionObserver(entries=>{
  for(const entry of entries)if(entry.isIntersecting){observer.unobserve(entry.target);photos.get(entry.target)?.();}
 },{rootMargin:"160px"}):null;
-// Montaje propio para Memoroll: foto al frente y ficha al reverso.
-const flipHandlers=new WeakMap();
-const reducedFlips=window.matchMedia("(prefers-reduced-motion: reduce)");
-const flipObserver="IntersectionObserver" in window?new IntersectionObserver(entries=>{
- for(const entry of entries){
-   if(!entry.isIntersecting)continue;
-   flipObserver.unobserve(entry.target);
-   flipHandlers.get(entry.target)?.();
- }
-},{threshold:.5}):null;
+// La foto gira al pasar el ratón; en táctil o con teclado se activa directamente.
 function poster(card,image,details,item){
  card.classList.add("flip-poster");
- const scene=element("div",null,"flip-scene");
- const faces=element("div",null,"flip-faces");
- const front=element("div",null,"flip-front");
+ const scene=element("div",null,"flip-scene"), faces=element("div",null,"flip-faces"), front=element("div",null,"flip-front");
+ scene.tabIndex=0;
+ scene.setAttribute("role","button");
+ scene.setAttribute("aria-controls","detalles-"+item.id);
+ details.id="detalles-"+item.id;
  details.classList.add("flip-back");
- details.setAttribute("aria-hidden","true");
  front.append(image,element("h3",item.title,"flip-title"));
  faces.append(front,details);
  scene.append(faces);
- const toggle=element("button","Ver detalles","flip-toggle");
- toggle.type="button";
- toggle.setAttribute("aria-pressed","false");
- toggle.setAttribute("aria-label","Ver detalles: "+item.title);
- card.append(scene,toggle);
- let isBack=false,touched=false;
- const show=back=>{
-   if(!card.isConnected)return;
-   isBack=back;
-   card.classList.toggle("is-flipped",back);
-   front.setAttribute("aria-hidden",String(back));
-   details.setAttribute("aria-hidden",String(!back));
-   toggle.setAttribute("aria-pressed",String(back));
-   toggle.textContent=back?"Ver foto":"Ver detalles";
-   toggle.setAttribute("aria-label",(back?"Ver foto: ":"Ver detalles: ")+item.title);
+ card.append(scene);
+ let back=false,pointer="mouse";
+ const show=next=>{
+   back=next;
+   card.classList.toggle("is-flipped",next);
+   front.setAttribute("aria-hidden",String(next));
+   details.setAttribute("aria-hidden",String(!next));
+   scene.setAttribute("aria-expanded",String(next));
+   scene.setAttribute("aria-label",(next?"Ver foto: ":"Ver detalles: ")+item.title);
+   if(next)scene.setAttribute("aria-describedby",details.id);
+   else scene.removeAttribute("aria-describedby");
  };
- const interact=()=>{touched=true;show(!isBack);};
- toggle.onclick=interact;
- scene.onclick=()=>{if(!getSelection()?.toString())interact();};
- card.addEventListener("keydown",event=>{
-   if(event.key==="Escape"&&isBack){touched=true;show(false);}
+ show(false);
+ scene.addEventListener("pointerenter",e=>{if(e.pointerType==="mouse")show(true);});
+ scene.addEventListener("pointerleave",e=>{if(e.pointerType==="mouse")show(false);});
+ scene.addEventListener("pointerdown",e=>{pointer=e.pointerType;});
+ scene.addEventListener("click",e=>{if(pointer!=="mouse"||e.detail===0)show(!back);});
+ scene.addEventListener("keydown",e=>{
+   if(e.key==="Enter"||e.key===" "){e.preventDefault();show(!back);}
+   if(e.key==="Escape")show(false);
  });
- const slot=$("feed").querySelectorAll(".flip-poster").length%3;
- flipHandlers.set(card,()=>{
-   if(reducedFlips.matches||matchMedia("(max-width: 625px)").matches)return;
-   setTimeout(()=>{
-     if(!touched&&!reducedFlips.matches&&card.getBoundingClientRect().bottom>0 && card.getBoundingClientRect().top<innerHeight)show(true);
-   },700+slot*175);
- });
- return ()=>flipObserver?.observe(card);
 }
 function display(item){
  const card=element("article",null,"entry");
@@ -99,13 +82,12 @@ function display(item){
    del.onclick=async()=>{if(!confirm("¿Quitar este recuerdo y su archivo del álbum?"))return;del.disabled=true;try{await request("id="+encodeURIComponent(item.id),"DELETE");await load();}catch(e){$("feedStatus").textContent=e.message;del.disabled=false;}};
    text.append(del);
  }
- const watchFlip=publicHome&&!isVideo&&$("feed").classList.contains("poster-feed")?poster(card,image,text,item):null;
- if(!watchFlip)card.append(media,text);
+ if(publicHome&&!isVideo&&$("feed").classList.contains("poster-feed"))poster(card,image,text,item);
+ else card.append(media,text);
  $("feed").append(card);
- watchFlip?.();
  async function showMedia(){
    try{
-     const blob=await request("id="+encodeURIComponent(item.id),"GET",undefined,true);
+     const blob=isVideo&&!demo?await loadVideo(item.id,card):await request("id="+encodeURIComponent(item.id),"GET",undefined,true);
      if(!card.isConnected)return;
      const url=URL.createObjectURL(blob);assets.add(url);
      if(isVideo){
@@ -133,7 +115,7 @@ async function load(append=false){
    page=next;owner=(isAdminPage||demo)&&result.owner;
    $("locked").hidden=true;$("inside").hidden=false;
    if($("heroNew"))$("heroNew").hidden=false;if($("goNew"))$("goNew").hidden=false;
-   if(!append){flipObserver?.disconnect();observer?.disconnect();for(const url of assets)URL.revokeObjectURL(url);assets.clear();$("feed").replaceChildren();}
+   if(!append){observer?.disconnect();for(const url of assets)URL.revokeObjectURL(url);assets.clear();$("feed").replaceChildren();}
    if(!append && document.getElementById("photo-box-root")) {
      const prints=result.items.filter(item=>item.kind!=="video").slice(0,3).map(item=>({
        id:item.id,title:item.title,caption:item.description,alt:"Foto del recuerdo: "+item.title,
@@ -268,10 +250,41 @@ async function encodePhoto(file){
    throw Error("La imagen quedó demasiado grande. Prueba con otra foto.");
  }finally{image?.close?.();}
 }
+const videoInlineLimit=2*1024*1024;
+const videoUploadLimit=10*1024*1024;
+const videoPartBytes=1536*1024;
+async function loadVideo(id,card){
+ const params="id="+encodeURIComponent(id)+"&part=";
+ const first=await request(params+"0","GET",undefined,false,true);
+ const total=Number(first.headers.get("X-Memoroll-Parts")||1);
+ if(!Number.isInteger(total)||total<1||total>7)throw Error("No se pudo abrir el video.");
+ const parts=[await first.blob()];
+ for(let index=1;index<total;index++){
+   if(!card.isConnected)throw Error("La publicación cambió.");
+   parts.push(await request(params+index,"GET",undefined,true));
+ }
+ return new Blob(parts,{type:"video/mp4"});
+}
+async function publishVideo(file,record,progress){
+ const {uploadId}=await request("upload=start","POST",{...record,size:file.size});
+ const total=Math.ceil(file.size/videoPartBytes);
+ for(let part=0;part<total;part++){
+   progress.textContent="Subiendo video ("+(part+1)+" de "+total+")…";
+   const data=(await photoDataUrl(file.slice(part*videoPartBytes,(part+1)*videoPartBytes))).split(",")[1];
+   const body={uploadId,part,data};
+   let result;
+   try{result=await request("upload=part","POST",body);}
+   catch(error){
+     if(!(error instanceof TypeError)&&error.httpStatus<500)throw error;
+     result=await request("upload=part","POST",body);
+   }
+   if(part===total-1&&!result.complete)throw Error("No se completó la carga del video.");
+ }
+}
 async function encodeMedia(file){
  const isVideo=publicHome&&(file?.type==="video/mp4"||((!file?.type||file.type==="application/octet-stream")&&/\.mp4$/i.test(file?.name||"")));
  if(!isVideo)return {photo:await encodePhoto(file),kind:"photo"};
- if(!file.size||file.size>2*1024*1024)throw Error("El video debe ser MP4 y pesar hasta 2 MB.");
+ if(!file.size||file.size>videoUploadLimit)throw Error("El video debe ser MP4 y pesar hasta 10 MB.");
  const url=URL.createObjectURL(file);
  try{
    await new Promise((resolve,reject)=>{
@@ -280,6 +293,7 @@ async function encodeMedia(file){
      const finish=ok=>{clearTimeout(timer);video.onloadedmetadata=video.onerror=null;video.removeAttribute("src");video.load();ok?resolve():reject(Error("No pude abrir el video. Prueba con un MP4 en formato H.264."));};
      video.preload="metadata";video.onloadedmetadata=()=>finish(video.videoWidth>0&&video.duration>0);video.onerror=()=>finish(false);video.src=url;
    });
+   if(file.size>videoInlineLimit&&!demo)return {largeVideo:file};
    const data=await photoDataUrl(file);
    return {photo:data.split(",")[1],kind:"video"};
  }finally{URL.revokeObjectURL(url);}
@@ -291,7 +305,9 @@ if($("memory"))$("memory").onsubmit=async e=>{
    const media=await encodeMedia(values.get("photo"));
    const record=Object.fromEntries(["title","description","author","memory_date"].map(k=>[k,values.get(k).trim()]));
    if(!record.title||!record.description)throw Error("Escribe un título y una descripción.");
-   await request("","POST",{...record,...media});form.reset();$("formStatus").textContent="Recuerdo publicado.";await load();
+   if(media.largeVideo)await publishVideo(media.largeVideo,record,$("formStatus"));
+   else await request("","POST",{...record,...media});
+   form.reset();$("formStatus").textContent="Recuerdo publicado.";await load();
  }catch(err){$("formStatus").textContent=err.message||"No se pudo publicar.";}
  finally{button.disabled=false;}
 };
