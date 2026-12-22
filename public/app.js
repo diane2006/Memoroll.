@@ -103,32 +103,109 @@ function photoDataUrl(file){
    reader.readAsDataURL(file);
  });
 }
-async function encodePhoto(file){
- const supported=["image/jpeg","image/png","image/webp"];
- const unnamedType=!file?.type || file.type==="application/octet-stream";
- const validName=/\.(jpe?g|png|webp)$/i.test(file?.name||"");
- if(!file?.size || file.size>12*1024*1024 || (!supported.includes(file.type)&&!(unnamedType&&validName)))throw Error("Elige una foto JPG, PNG o WebP de hasta 12 MB.");
- let url, image;
+function fileBytes(file){
+ return new Promise((resolve,reject)=>{
+   const reader=new FileReader();
+   const done=(value,error)=>{clearTimeout(timer);reader.onload=reader.onerror=reader.onabort=null;error?reject(error):resolve(value);};
+   const timer=setTimeout(()=>{reader.abort();done(null,Error("La galería tardó demasiado en entregar el archivo."));},9000);
+   reader.onload=()=>done(reader.result);
+   reader.onerror=reader.onabort=()=>done(null,Error("No pude leer el archivo seleccionado."));
+   try{reader.readAsArrayBuffer(file);}catch(e){done(null,e);}
+ });
+}
+function photoType(bytes){
+ const ascii=(n,m)=>String.fromCharCode(...bytes.subarray(n,m));
+ if(bytes[0]===255&&bytes[1]===216&&bytes[2]===255)return "image/jpeg";
+ if(bytes[0]===137&&ascii(1,4)==="PNG"&&bytes[4]===13&&bytes[5]===10&&bytes[6]===26&&bytes[7]===10)return "image/png";
+ if(ascii(0,4)==="RIFF"&&ascii(8,12)==="WEBP")return "image/webp";
+ if(ascii(4,8)==="ftyp"){
+   const values=[ascii(8,12)];
+   const size=bytes.length>=16?new DataView(bytes.buffer).getUint32(0):0;
+   for(let i=16;i+4<=Math.min(size,bytes.length,256);i+=4)values.push(ascii(i,i+4));
+   if(values.some(x=>x==="avif"||x==="avis"))return "image/avif";
+   if(values.some(x=>["heic","heix","hevc","hevx","mif1","msf1"].includes(x)))return "image/heic";
+ }
+ return "";
+}
+function jpegOrientation(bytes){
+ const v=new DataView(bytes.buffer);let o=2;
+ while(o+4<=bytes.length&&bytes[o]===255){
+   while(bytes[o]===255)o++;
+   const marker=bytes[o++];
+   if(marker===218||marker===217||o+2>bytes.length)break;
+   const n=v.getUint16(o), end=o+n;
+   if(n<2||end>bytes.length)break;
+   if(marker===225&&n>=16&&String.fromCharCode(...bytes.subarray(o+2,o+8))==="Exif\0\0"){
+     const base=o+8, bo=v.getUint16(base);
+     if(bo!==0x4949&&bo!==0x4d4d)break;
+     const little=bo===0x4949, ifd=base+v.getUint32(base+4,little);
+     if(ifd<base+8||ifd+2>end)break;
+     const count=v.getUint16(ifd,little);
+     for(let i=0;i<count;i++){
+       const e=ifd+2+12*i;if(e+12>end)break;
+       if(v.getUint16(e,little)===274&&v.getUint16(e+2,little)===3&&v.getUint32(e+4,little)===1){
+         const number=v.getUint16(e+8,little);return number>=1&&number<=8?number:1;
+       }
+     }
+     break;
+   }
+   o=end;
+ }
+ return 1;
+}
+async function nativePhoto(blob){
+ let url;
  try{
-   try{
-     url=URL.createObjectURL(file);
-     image=await loadPhotoImage(url);
-   }catch{
-     try{
-       if(typeof createImageBitmap==="function")image=await createImageBitmap(file);
-     }catch{}
-     if(!image){
-       try{image=await loadPhotoImage(await photoDataUrl(file));}
-       catch{throw Error("No pude abrir esta foto. En Android, abre Memoroll en Chrome y elige una foto descargada al celular. Si sigue sin abrir, guarda una copia JPG o PNG desde tu galería.");}
+   url=URL.createObjectURL(blob);
+   try{return await loadPhotoImage(url);}catch{}
+   try{if(typeof createImageBitmap==="function")return await createImageBitmap(blob);}catch{}
+   try{return await loadPhotoImage(await photoDataUrl(blob));}catch{return null;}
+ }finally{if(url)URL.revokeObjectURL(url);}
+}
+async function fallbackJpeg(bytes){
+ if(typeof Worker!=="function")return null;
+ return new Promise(resolve=>{
+   let worker;
+   try{worker=new Worker("/jpeg-worker.js");}catch{resolve(null);return;}
+   const finish=(value)=>{clearTimeout(timer);worker.terminate();resolve(value);};
+   const timer=setTimeout(()=>finish(null),9000);
+   worker.onerror=()=>finish(null);
+   worker.onmessage=({data})=>finish(data);
+   try{worker.postMessage(bytes.buffer,[bytes.buffer]);}catch{finish(null);}
+ });
+}
+async function encodePhoto(file){
+ if(!file?.size)throw Error("Elige una foto que esté guardada en tu dispositivo.");
+ if(file.size>12*1024*1024)throw Error("Esta foto supera 12 MB. Elige una copia más pequeña.");
+ let bytes;
+ try{bytes=new Uint8Array(await fileBytes(file));}
+ catch{throw Error("Tu galería no entregó la foto. Descárgala al teléfono y selecciónala otra vez. El texto sigue guardado en el formulario.");}
+ const type=photoType(bytes);
+ if(!type)throw Error("El contenido no es una foto JPG, PNG, WebP o AVIF válida, aunque el nombre termine en .jpg. Guarda una copia desde tu galería y vuelve a seleccionarla.");
+ // Use actual file bytes instead of trusting the name or the gallery's MIME type.
+ const blob=new Blob([bytes],{type});
+ let image=await nativePhoto(blob), orient=1;
+ try{
+   if(!image&&type==="image/jpeg"){
+     orient=jpegOrientation(bytes);
+     const result=await fallbackJpeg(bytes);
+     if(result){
+       image=element("canvas");image.width=result.width;image.height=result.height;
+       image.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(result.pixels),result.width,result.height),0,0);
      }
    }
-   if(!image.width||!image.height)throw Error("Esta foto no se pudo leer. Prueba con otra.");
-   const size=Math.min(1,1280/Math.max(image.width,image.height));
-   const canvas=element("canvas");canvas.width=Math.max(1,Math.round(image.width*size));canvas.height=Math.max(1,Math.round(image.height*size));
-   const ctx=canvas.getContext("2d");ctx.fillStyle="white";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
+   if(!image?.width||!image?.height)throw Error(type==="image/heic"
+     ?"Tu navegador no abre esta foto HEIC. Exporta una copia JPG desde tu galería y selecciónala otra vez."
+     :"No se pudo leer esta foto. Intenta guardar otra copia JPG o PNG. No tienes que volver a escribir el recuerdo.");
+   const scale=Math.min(1,1280/Math.max(image.width,image.height)), w=Math.max(1,Math.round(image.width*scale)), h=Math.max(1,Math.round(image.height*scale));
+   const canvas=element("canvas");canvas.width=orient>=5?h:w;canvas.height=orient>=5?w:h;
+   const ctx=canvas.getContext("2d");ctx.fillStyle="white";ctx.fillRect(0,0,canvas.width,canvas.height);
+   const tx={2:[-1,0,0,1,w,0],3:[-1,0,0,-1,w,h],4:[1,0,0,-1,0,h],5:[0,1,1,0,0,0],6:[0,1,-1,0,h,0],7:[0,-1,-1,0,h,w],8:[0,-1,1,0,0,w]}[orient];
+   if(tx)ctx.setTransform(...tx);
+   ctx.drawImage(image,0,0,w,h);
    for(const quality of [.82,.67,.48]){const data=canvas.toDataURL("image/jpeg",quality).split(",")[1];if(data?.length<=1200000)return data;}
    throw Error("La imagen quedó demasiado grande. Prueba con otra foto.");
- }finally{image?.close?.();if(url)URL.revokeObjectURL(url);}
+ }finally{image?.close?.();}
 }
 async function encodeMedia(file){
  const isVideo=publicHome&&(file?.type==="video/mp4"||((!file?.type||file.type==="application/octet-stream")&&/\.mp4$/i.test(file?.name||"")));

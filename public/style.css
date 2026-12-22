@@ -33,3 +33,26 @@
   from { opacity: .45; }
   to { opacity: 1; }
 }
+
+/* Adaptación a pantallas angostas y controles táctiles. */
+footer{text-align:center}
+input,textarea,select{font-size:1rem}
+input[type=file]{max-width:100%}
+input[type=file]::file-selector-button{font:inherit;max-width:100%;white-space:normal}
+@media (max-width:760px){
+  .hero{grid-template-columns:minmax(0,1fr)}
+  .film{display:none}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:560px){
+  .wrap{width:calc(100% - 24px)}
+  .grid,.field-pair{grid-template-columns:minmax(0,1fr)}
+  .hero{margin-top:14px;padding:20px}
+  h1{font-size:clamp(32px,9vw,50px)}
+  .bar{min-height:unset;flex-wrap:wrap;padding:8px 0}
+  nav{flex-wrap:wrap}
+  nav a{display:inline-flex;align-items:center;min-height:44px}
+}
+@media (pointer:coarse) and (min-width:761px) and (max-width:1000px){
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
