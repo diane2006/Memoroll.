@@ -80,6 +80,13 @@ async function load(append=false){
    $("locked").hidden=true;$("inside").hidden=false;
    if($("heroNew"))$("heroNew").hidden=false;if($("goNew"))$("goNew").hidden=false;
    if(!append){observer?.disconnect();for(const url of assets)URL.revokeObjectURL(url);assets.clear();$("feed").replaceChildren();}
+   if(!append && document.getElementById("photo-box-root")) {
+     const prints=result.items.filter(item=>item.kind!=="video").slice(0,3).map(item=>({
+       id:item.id,title:item.title,caption:item.description,alt:"Foto del recuerdo: "+item.title,
+       src:"/api/compartido?id="+encodeURIComponent(item.id)
+     }));
+     window.dispatchEvent(new CustomEvent("memoroll:prints",{detail:prints}));
+   }
    result.items.forEach(display);
    $("more").hidden=!result.more;
    $("feedStatus").textContent=$("feed").children.length?"":"Todavía no hay recuerdos. Comparte el primero.";
