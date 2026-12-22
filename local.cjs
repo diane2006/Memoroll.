@@ -17,7 +17,7 @@ function demo(){
  }
  const handler=makeHandler({store:memStore(),invite,admin});
  const publicHandler=makeHandler({store:memStore(),admin,publicAlbum:true});
- const assets={"/":["index.html","text/html"],"/privado.html":["privado.html","text/html"],"/admin.html":["admin.html","text/html"],"/style.css":["style.css","text/css"],"/app.js":["app.js","text/javascript"]};
+ const assets={"/":["index.html","text/html"],"/privado.html":["privado.html","text/html"],"/admin.html":["admin.html","text/html"],"/style.css":["style.css","text/css"],"/app.js":["app.js","text/javascript"],"/photo-box.js":["photo-box.js","text/javascript"],"/photo-box.css":["photo-box.css","text/css"]};
  const server=createServer(async(req,res)=>{
    const url=new URL(req.url,"http://localhost");
    if(url.pathname==="/api/album") return handler(req,res);
