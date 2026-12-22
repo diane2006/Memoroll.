@@ -68,12 +68,98 @@ function poster(card,image,details,item){
    if(e.key==="Escape")show(false);
  });
 }
+// Native inline preview using byte ranges rather than waiting for a full Blob.
+const previewControls=new WeakMap();
+let autoPreview=null;
+const previewObserver="IntersectionObserver" in window?new IntersectionObserver(entries=>{
+ for(const entry of entries){
+   const c=previewControls.get(entry.target);
+   if(c)c.visible(entry.isIntersecting);
+ }
+},{threshold:.4}):null;
+function inlinePreview(item,card){
+ const figure=element("div",null,"video-preview");
+ const video=element("video");
+ const label=element("span","Vista previa","video-preview-label");
+ const status=element("p","","video-preview-status");
+ status.setAttribute("role","status");status.hidden=true;
+ video.controls=true;video.playsInline=true;video.muted=true;video.defaultMuted=true;video.preload="none";
+ video.setAttribute("aria-label","Vista previa: "+item.title);
+ figure.append(video,label,status);
+ let sourceSet=false, didTry=false, inView=false, detached=false, wait=null;
+ const note=msg=>{status.textContent=msg;status.hidden=!msg;};
+ const timed=msg=>{clearTimeout(wait);wait=setTimeout(()=>{if(card.isConnected&&inView)note(msg);},12000);};
+ const dispose=()=>{detached=true;clearTimeout(wait);video.pause();video.removeAttribute("src");video.load();};
+ const setSource=()=>{
+   if(sourceSet)return;
+   sourceSet=true;
+   video.preload="metadata";
+   video.src="/api/compartido?preview=1&id="+encodeURIComponent(item.id);
+ };
+ const retry=async(onlyDownload,button)=>{
+   button.disabled=true;
+   note(onlyDownload?"Preparando la descarga…":"Cargando una copia del video…");
+   try{
+     const blob=await loadVideo(item.id,card);
+     if(!card.isConnected||detached)return;
+     const url=URL.createObjectURL(blob);assets.add(url);
+     const link=element("a","Descargar MP4","secondary video-preview-download");
+     link.href=url;link.download="memoroll-"+item.id+".mp4";
+     if(onlyDownload){
+       button.replaceWith(link); link.focus();note("Descarga lista.");
+     }else{
+       button.remove();
+       figure.append(link);
+       video.onerror=()=>note("Tu navegador no reproduce este formato. Puedes descargar el MP4.");
+       video.src=url;
+       video.play().catch(()=>{});
+     }
+   }catch{if(card.isConnected){button.disabled=false;note("No pude cargar el video. Intenta otra vez.");}}
+ };
+ video.onerror=()=>{
+   clearTimeout(wait);
+   if(detached||!card.isConnected||figure.querySelector(".video-preview-retry"))return;
+   note("No se pudo abrir la vista previa.");
+   const button=element("button","Cargar en la tarjeta","secondary video-preview-retry");
+   button.type="button";
+   button.onclick=()=>retry(false,button);
+   figure.append(button);
+   const download=element("button","Preparar descarga","secondary video-preview-retry");
+   download.type="button";download.onclick=()=>retry(true,download);
+   figure.append(download);
+ };
+ video.addEventListener("loadeddata",()=>{clearTimeout(wait);note("");});
+ video.addEventListener("playing",()=>{clearTimeout(wait);note("");});
+ video.addEventListener("waiting",()=>{if(inView)timed("La conexión está tardando en cargar el video.");});
+ video.addEventListener("pointerdown",setSource,{once:true});
+ video.addEventListener("focus",setSource,{once:true});
+ const visible=onscreen=>{
+   inView=onscreen;
+   if(!card.isConnected){dispose();return;}
+   if(!onscreen){
+     if(autoPreview===video){video.pause();autoPreview=null;}
+     clearTimeout(wait);
+     return;
+   }
+   setSource();
+   const lowData=navigator.connection?.saveData||/^(slow-)?2g$/.test(navigator.connection?.effectiveType||"");
+   if(didTry||!publicHome||lowData||matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+   didTry=true;
+   if(autoPreview&&autoPreview!==video)autoPreview.pause();
+   autoPreview=video;
+   timed("La conexión está tardando en cargar el video.");
+   video.play().catch(()=>{if(autoPreview===video)autoPreview=null;});
+ };
+ previewControls.set(figure,{visible,dispose});
+ return {figure,watch:()=>{if(previewObserver)previewObserver.observe(figure);else setSource();}};
+}
 function display(item){
  const card=element("article",null,"entry");
  const isVideo=item.kind==="video";
  const image=element("img");image.alt="Foto del recuerdo: "+item.title;
- const media=isVideo?element("button","Cargar video","media-placeholder"):image;
- if(isVideo)media.type="button";
+ const preview=isVideo&&!demo?inlinePreview(item,card):null;
+ const media=preview?.figure||(isVideo?element("button","Cargar video","media-placeholder"):image);
+ if(isVideo&&!preview)media.type="button";
  const text=element("div",null,"copy");
  text.append(element("div",dateLabel(item.memory_date)+" · "+item.author,"stamp"),element("h3",item.title),element("p",item.description));
  if(isVideo)text.prepend(element("span","Video","feed-badge"));
@@ -85,6 +171,7 @@ function display(item){
  if(publicHome&&!isVideo&&$("feed").classList.contains("poster-feed"))poster(card,image,text,item);
  else card.append(media,text);
  $("feed").append(card);
+ if(preview){preview.watch();return;}
  async function showMedia(){
    try{
      const blob=isVideo&&!demo?await loadVideo(item.id,card):await request("id="+encodeURIComponent(item.id),"GET",undefined,true);
@@ -124,7 +211,7 @@ async function load(append=false){
    page=next;owner=(isAdminPage||demo)&&result.owner;
    $("locked").hidden=true;$("inside").hidden=false;
    if($("heroNew"))$("heroNew").hidden=false;if($("goNew"))$("goNew").hidden=false;
-   if(!append){observer?.disconnect();for(const url of assets)URL.revokeObjectURL(url);assets.clear();$("feed").replaceChildren();}
+   if(!append){observer?.disconnect();previewObserver?.disconnect();for(const node of $("feed").querySelectorAll(".video-preview"))previewControls.get(node)?.dispose();autoPreview=null;for(const url of assets)URL.revokeObjectURL(url);assets.clear();$("feed").replaceChildren();}
    if(!append && document.getElementById("photo-box-root")) {
      const prints=result.items.filter(item=>item.kind!=="video").slice(0,3).map(item=>({
        id:item.id,title:item.title,caption:item.description,alt:"Foto del recuerdo: "+item.title,
