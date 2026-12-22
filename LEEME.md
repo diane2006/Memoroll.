@@ -25,3 +25,10 @@ El álbum no es un servicio público ni una copia de seguridad. Aun con enlace, 
 Con Node.js, `npm test` prueba el flujo con un servidor de memoria. `npm start` inicia esa misma demo y muestra un enlace de prueba; los datos se borran al apagarla. Esto no verifica un Supabase real; haz la prueba de dos navegadores indicada después de configurar Vercel.
 
 Documentación: https://vercel.com/docs/functions y https://supabase.com/docs/guides/api/creating-routes
+
+## Memoroll sin invitación
+
+- La URL raíz es el álbum público: cualquiera puede publicar y ver el contenido nuevo, sin cuenta. La base de datos usa la tabla **memoroll_shared**, separada de **memoroll** (los recuerdos privados no se copian ni cambian).
+- Los enlaces anteriores con `#invite=...` siguen abriendo el álbum privado en `/privado.html`. En `/admin.html` elige cuál de los dos moderar después de introducir la clave.
+- Aplica `schema.sql` antes del despliegue. No es necesario cambiar las claves ni los valores de Vercel existentes.
+- Fotos JPG/PNG/WebP hasta 12 MiB de origen, comprimidas en el navegador. Videos MP4 hasta 2 MiB; se recomienda H.264 para compatibilidad con celulares. Se cargan al pulsar el botón de video. La galería pública tiene un máximo global de 80 recuerdos guardados y 20 publicaciones en la última hora para acotar el uso de almacenamiento.
