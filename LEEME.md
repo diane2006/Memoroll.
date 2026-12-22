@@ -8,7 +8,7 @@ Extrae el ZIP. Abre **VISTA_PREVIA.html** en Chrome o Edge. Agrega un recuerdo d
 
 ## Activar el álbum compartido en Vercel
 
-1. Crea un proyecto dedicado en **Supabase**. En SQL Editor, ejecuta `schema.sql` y luego `video-10mb.sql`. No hagas pública la tabla. La tabla guarda los textos y las fotos comprimidas; la API del álbum es la única vía de entrada desde el sitio.
+1. Crea un proyecto dedicado en **Supabase**. En SQL Editor, ejecuta `schema.sql`, `video-10mb.sql` y `video-preview.sql` en ese orden. No hagas pública la tabla. La tabla guarda los textos y las fotos comprimidas; la API del álbum es la única vía de entrada desde el sitio.
 2. Importa este proyecto en Vercel desde un repositorio tuyo; el archivo `vercel.json` está en la raíz. La interfaz está en `public/` y la función de servidor en `api/`.
 3. En las variables de entorno (solo servidor) agrega:
    - `SUPABASE_URL`: URL del proyecto Supabase.
@@ -30,5 +30,5 @@ Documentación: https://vercel.com/docs/functions y https://supabase.com/docs/gu
 
 - La URL raíz es el álbum público: cualquiera puede publicar y ver el contenido nuevo, sin cuenta. La base de datos usa la tabla **memoroll_shared**, separada de **memoroll** (los recuerdos privados no se copian ni cambian).
 - Los enlaces anteriores con `#invite=...` siguen abriendo el álbum privado en `/privado.html`. En `/admin.html` elige cuál de los dos moderar después de introducir la clave.
-- Aplica `schema.sql` y, a continuación, `video-10mb.sql` antes del despliegue. No es necesario cambiar las claves ni los valores de Vercel existentes.
-- Fotos JPG/PNG/WebP hasta 12 MiB de origen, comprimidas en el navegador. Videos MP4 hasta 10 MiB; se recomienda H.264 para compatibilidad con celulares. Se cargan al pulsar el botón de video. Los videos de más de 2 MiB se envían en partes y se publican únicamente al completar la carga; las cargas parciales vencen después de 15 minutos. La galería pública tiene un máximo global de 80 recuerdos guardados y 20 publicaciones en la última hora para acotar el uso de almacenamiento.
+- Aplica `schema.sql`, `video-10mb.sql` y `video-preview.sql` en ese orden antes del despliegue. No es necesario cambiar las claves ni los valores de Vercel existentes.
+- Fotos JPG/PNG/WebP hasta 12 MiB de origen, comprimidas en el navegador. Videos MP4 hasta 10 MiB; se recomienda H.264 para compatibilidad con celulares. La vista previa aparece dentro de la tarjeta y lee solo los rangos solicitados por el reproductor sin esperar a descargar el video completo. Los videos de más de 2 MiB se envían en partes y se publican únicamente al completar la carga; las cargas parciales vencen después de 15 minutos. La galería pública tiene un máximo global de 80 recuerdos guardados y 20 publicaciones en la última hora para acotar el uso de almacenamiento.
